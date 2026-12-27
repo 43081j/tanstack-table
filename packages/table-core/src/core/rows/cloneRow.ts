@@ -17,6 +17,8 @@ export function cloneRowWithSubRows<
   // Preserve prototype chain so methods like getValue() remain accessible
   const clone = Object.create(Object.getPrototypeOf(row))
   copyInstancePropertiesWithoutMemos(clone, row)
+  // Reading the cache creates it, so both rows share one from here on
+  clone._valuesCache = row._valuesCache
   clone.subRows = subRows
   return clone
 }

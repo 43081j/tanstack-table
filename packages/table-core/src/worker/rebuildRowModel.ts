@@ -148,6 +148,8 @@ export function rebuildRowModel<
         } else if (subRowsChanged) {
           row = Object.create(Object.getPrototypeOf(coreRow))
           copyInstancePropertiesWithoutMemos(row, coreRow)
+          // Reading the cache creates it, so both rows share one from here on
+          row._valuesCache = coreRow._valuesCache
           row.subRows = subRows
         }
 

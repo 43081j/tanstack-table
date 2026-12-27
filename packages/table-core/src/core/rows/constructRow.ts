@@ -14,10 +14,41 @@ interface RowConstructor<
     original: TData,
     index: number,
     depth: number,
-    subRows: Array<Row<TFeatures, TData>>,
+    subRows: Array<Row<TFeatures, TData>> | undefined,
     parentId?: string,
   ): Row<TFeatures, TData>
   prototype: object
+}
+
+interface LazyRowFields {
+  _lazySubRows: Array<unknown> | undefined
+  _lazyValuesCache: Record<string, unknown> | undefined
+}
+
+function assignLazyRowFields(prototype: object): void {
+  Object.defineProperties(prototype, {
+    _valuesCache: {
+      configurable: true,
+      get(this: LazyRowFields) {
+        this._lazyValuesCache ??= createRowValueCache()
+        return this._lazyValuesCache
+      },
+      set(this: LazyRowFields, cache: Record<string, unknown> | undefined) {
+        this._lazyValuesCache = cache
+      },
+    },
+    subRows: {
+      configurable: true,
+      enumerable: true,
+      get(this: LazyRowFields) {
+        this._lazySubRows ??= []
+        return this._lazySubRows
+      },
+      set(this: LazyRowFields, subRows: Array<unknown> | undefined) {
+        this._lazySubRows = subRows
+      },
+    },
+  })
 }
 
 /**
@@ -33,6 +64,8 @@ function getRowConstructor<
 ) {
   if (!table._rowPrototype) {
     table._rowPrototype = { table }
+    // Assigned first, so that a feature can still replace either accessor
+    assignLazyRowFields(table._rowPrototype)
     const features = Object.values(table._features)
     for (let i = 0; i < features.length; i++) {
       features[i]!.assignRowPrototype?.(table._rowPrototype, table)
@@ -42,22 +75,22 @@ function getRowConstructor<
     // Assigning every field here lets engines store them together on the row.
     // It still invokes setters installed by features.
     const RowConstructor = function (
-      this: Row_CoreProperties<TFeatures, TData>,
+      this: Row_CoreProperties<TFeatures, TData> & LazyRowFields,
       id: string,
       original: TData,
       index: number,
       depth: number,
-      subRows: Array<Row<TFeatures, TData>>,
+      subRows: Array<Row<TFeatures, TData>> | undefined,
       parentId?: string,
     ) {
       this._displayIndexCache = -1
-      this._valuesCache = createRowValueCache()
+      this._lazySubRows = subRows
+      this._lazyValuesCache = undefined
       this.depth = depth
       this.id = id
       this.index = index
       this.original = original
       this.parentId = parentId
-      this.subRows = subRows
     } as unknown as RowConstructor<TFeatures, TData>
     RowConstructor.prototype = table._rowPrototype
     table._rowConstructor = RowConstructor
@@ -87,7 +120,7 @@ export const constructRow = <
     original,
     rowIndex,
     depth,
-    subRows ?? [],
+    subRows,
     parentId,
   )
 
